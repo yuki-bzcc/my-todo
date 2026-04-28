@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todoアプリ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: sans-serif;
+      background: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+
+    .container {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    h1 { font-size: 1.5rem; margin-bottom: 24px; color: #1a1a2e; }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .input-row input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .input-row input:focus { border-color: #4f8ef7; }
+
+    .input-row button {
+      padding: 10px 18px;
+      background: #4f8ef7;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .input-row button:hover { background: #3a7de0; }
+
+    /* フィルターバー */
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+
+    .filter-bar button {
+      flex: 1;
+      padding: 7px 0;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background: white;
+      font-size: 0.875rem;
+      cursor: pointer;
+      color: #666;
+      transition: all 0.15s;
+    }
+
+    .filter-bar button.active {
+      background: #4f8ef7;
+      border-color: #4f8ef7;
+      color: white;
+      font-weight: bold;
+    }
+
+    .filter-bar button:hover:not(.active) { background: #f0f4ff; }
+
+    ul { list-style: none; }
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 6px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    li:last-child { border-bottom: none; }
+
+    li input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      cursor: pointer;
+      accent-color: #4f8ef7;
+    }
+
+    .task-text {
+      flex: 1;
+      font-size: 1rem;
+      color: #333;
+      cursor: pointer;
+      word-break: break-all;
+    }
+
+    .task-text.done {
+      text-decoration: line-through;
+      color: #aaa;
+    }
+
+    /* インライン編集 */
+    .edit-input {
+      flex: 1;
+      padding: 4px 8px;
+      border: 1px solid #4f8ef7;
+      border-radius: 6px;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .action-btns {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      background: none;
+      border: none;
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 4px;
+      color: #bbb;
+      transition: color 0.15s;
+    }
+
+    .icon-btn.edit:hover  { color: #4f8ef7; }
+    .icon-btn.save:hover  { color: #3cb87a; }
+    .icon-btn.cancel:hover{ color: #f7a94f; }
+    .icon-btn.delete:hover{ color: #e55; }
+
+    /* フッター */
+    .footer {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      font-size: 0.85rem;
+      color: #ccc;
+      cursor: pointer;
+      transition: color 0.15s;
+    }
+
+    .clear-btn:hover { color: #e55; }
+
+    .empty {
+      text-align: center;
+      color: #bbb;
+      padding: 32px 0;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Todo リスト</h1>
+
+    <div class="input-row">
+      <input type="text" id="new-task" placeholder="新しいタスクを入力..." />
+      <button onclick="addTask()">追加</button>
+    </div>
+
+    <div class="filter-bar">
+      <button id="filter-all"    class="active" onclick="setFilter('all')">すべて</button>
+      <button id="filter-active"              onclick="setFilter('active')">未完了</button>
+      <button id="filter-done"                onclick="setFilter('done')">完了済み</button>
+    </div>
+
+    <ul id="task-list"></ul>
+    <p class="empty" id="empty-msg">タスクがありません</p>
+
+    <div class="footer">
+      <span id="count-msg"></span>
+      <button class="clear-btn" onclick="clearDone()">完了済みを削除</button>
+    </div>
+  </div>
+
+  <script>
+    const input    = document.getElementById('new-task');
+    const list     = document.getElementById('task-list');
+    const emptyMsg = document.getElementById('empty-msg');
+    const countMsg = document.getElementById('count-msg');
+
+    let tasks   = JSON.parse(localStorage.getItem('tasks') || '[]');
+    let filter  = 'all';   // 'all' | 'active' | 'done'
+    let editIdx = null;    // 編集中のインデックス
+
+    function save() {
+      localStorage.setItem('tasks', JSON.stringify(tasks));
+    }
+
+    function setFilter(f) {
+      filter = f;
+      ['all', 'active', 'done'].forEach(k => {
+        document.getElementById('filter-' + k).classList.toggle('active', k === f);
+      });
+      render();
+    }
+
+    function clearDone() {
+      tasks = tasks.filter(t => !t.done);
+      editIdx = null;
+      save();
+      render();
+    }
+
+    function startEdit(i) {
+      editIdx = i;
+      render();
+      const el = document.getElementById('edit-' + i);
+      if (el) { el.focus(); el.select(); }
+    }
+
+    function saveEdit(i) {
+      const el = document.getElementById('edit-' + i);
+      if (!el) return;
+      const text = el.value.trim();
+      if (text) tasks[i].text = text;
+      editIdx = null;
+      save();
+      render();
+    }
+
+    function cancelEdit() {
+      editIdx = null;
+      render();
+    }
+
+    function render() {
+      list.innerHTML = '';
+
+      const visible = tasks
+        .map((t, i) => ({ ...t, i }))
+        .filter(t => filter === 'all' || (filter === 'done' ? t.done : !t.done));
+
+      const remaining = tasks.filter(t => !t.done).length;
+      countMsg.textContent = `残り ${remaining} 件`;
+      emptyMsg.style.display = visible.length === 0 ? 'block' : 'none';
+
+      visible.forEach(({ text, done, i }) => {
+        const li = document.createElement('li');
+
+        // チェックボックス
+        const cb = document.createElement('input');
+        cb.type    = 'checkbox';
+        cb.checked = done;
+        cb.onchange = () => { tasks[i].done = cb.checked; save(); render(); };
+
+        li.appendChild(cb);
+
+        if (editIdx === i) {
+          // 編集モード
+          const inp = document.createElement('input');
+          inp.type      = 'text';
+          inp.className = 'edit-input';
+          inp.id        = 'edit-' + i;
+          inp.value     = text;
+          inp.onkeydown = e => {
+            if (e.key === 'Enter') saveEdit(i);
+            if (e.key === 'Escape') cancelEdit();
+          };
+          li.appendChild(inp);
+
+          const btns = document.createElement('div');
+          btns.className = 'action-btns';
+
+          const saveBtn = document.createElement('button');
+          saveBtn.className = 'icon-btn save';
+          saveBtn.title     = '保存';
+          saveBtn.textContent = '✓';
+          saveBtn.onclick   = () => saveEdit(i);
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.className   = 'icon-btn cancel';
+          cancelBtn.title       = 'キャンセル';
+          cancelBtn.textContent = '↩';
+          cancelBtn.onclick     = cancelEdit;
+
+          btns.append(saveBtn, cancelBtn);
+          li.appendChild(btns);
+        } else {
+          // 表示モード
+          const span = document.createElement('span');
+          span.className   = 'task-text' + (done ? ' done' : '');
+          span.textContent = text;
+          span.ondblclick  = () => startEdit(i);
+          span.title       = 'ダブルクリックで編集';
+          li.appendChild(span);
+
+          const btns = document.createElement('div');
+          btns.className = 'action-btns';
+
+          const editBtn = document.createElement('button');
+          editBtn.className   = 'icon-btn edit';
+          editBtn.title       = '編集';
+          editBtn.textContent = '✎';
+          editBtn.onclick     = () => startEdit(i);
+
+          const delBtn = document.createElement('button');
+          delBtn.className   = 'icon-btn delete';
+          delBtn.title       = '削除';
+          delBtn.textContent = '✕';
+          delBtn.onclick     = () => { tasks.splice(i, 1); if (editIdx === i) editIdx = null; save(); render(); };
+
+          btns.append(editBtn, delBtn);
+          li.appendChild(btns);
+        }
+
+        list.appendChild(li);
+      });
+    }
+
+    function addTask() {
+      const text = input.value.trim();
+      if (!text) return;
+      tasks.push({ text, done: false });
+      save();
+      render();
+      input.value = '';
+      input.focus();
+    }
+
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+
+    render();
+  </script>
+</body>
+</html>
